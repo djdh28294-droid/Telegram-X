@@ -1,0 +1,64 @@
+name: Build TeleAurex
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Setup NDK
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r25c
+          add-to-path: true
+
+      - name: Install system tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build gperf libssl-dev zlib1g-dev autoconf automake libtool
+
+      - name: Configure local.properties
+        run: |
+          echo "sdk.dir=/usr/local/lib/android/sdk" > local.properties
+          echo "ndk.dir=$ANDROID_NDK_HOME" >> local.properties
+
+      - name: Build Debug APK
+        run: |
+          if [ -f "gradlew" ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug --no-daemon
+          else
+            gradle assembleDebug --no-daemon
+          fi
+
+      - name: Find and copy APK
+        run: |
+          APK=$(find . -name "*.apk" -path "*/debug/*" | head -1)
+          if [ -z "$APK" ]; then
+            echo "APK не найден"
+            find . -name "*.apk" -print || true
+            exit 1
+          fi
+          cp "$APK" TeleAurex-debug.apk
+          ls -lh TeleAurex-debug.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TeleAurex-debug
+          path: TeleAurex-debug.apk
